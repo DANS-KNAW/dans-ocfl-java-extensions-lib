@@ -39,7 +39,7 @@
     </scm>
 
     <properties>
-        <dans-layer-store-lib.version>7.0.0-SNAPSHOT</dans-layer-store-lib.version>
+        <dans-layer-store-lib.version>7.0.0</dans-layer-store-lib.version>
     </properties>
 
     <dependencies>
