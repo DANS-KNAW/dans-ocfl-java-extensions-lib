@@ -15,24 +15,28 @@
  */
 package nl.knaw.dans.lib.ocflext;
 
+import io.ocfl.api.exception.OcflIOException;
 import nl.knaw.dans.layerstore.Item;
 import nl.knaw.dans.layerstore.ItemStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.nio.file.NoSuchFileException;
+import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Tests the contract-enforcement logic of {@link LayeredStorage} using a mock {@link ItemStore}.
- * These tests focus on verifying that the correct calls are made to the store and that the correct
- * exceptions are thrown, independent of the underlying ItemStore implementation's persistence behavior.
+ * Tests the contract-enforcement logic of {@link LayeredStorage} using a mock {@link ItemStore}. These tests focus on verifying that the correct
+ * calls are made to the store and that the correct exceptions are thrown, independent of the underlying ItemStore implementation's persistence
+ * behavior.
  */
 public class LayeredStorageContractTest {
 
@@ -86,43 +90,18 @@ public class LayeredStorageContractTest {
     // --- deleteEmptyDirsUp ---
 
     @Test
-    public void deleteEmptyDirsUp_deletes_starting_path_and_walks_up_to_first_non_empty_ancestor() throws Exception {
-        // a/b/c is empty; a/b becomes empty after c is deleted; a becomes empty after b is deleted
-        when(itemStore.listDirectory("a/b/c")).thenReturn(Collections.emptyList());
-        when(itemStore.directoryIsEmpty("a/b/c")).thenReturn(true);
-        when(itemStore.listDirectory("a/b")).thenReturn(Collections.emptyList());
-        when(itemStore.directoryIsEmpty("a/b")).thenReturn(true);
-        when(itemStore.listDirectory("a")).thenReturn(Collections.emptyList());
-        when(itemStore.directoryIsEmpty("a")).thenReturn(true);
-
+    public void deleteEmptyDirsUp_delegates_to_itemStore() throws Exception {
         storage.deleteEmptyDirsUp("a/b/c");
 
-        verify(itemStore).deleteDirectory("a/b/c");
-        verify(itemStore).deleteDirectory("a/b");
-        verify(itemStore).deleteDirectory("a");
+        verify(itemStore).deleteEmptyDirsUp("a/b/c");
+        verify(itemStore, never()).deleteDirectory(anyString());
     }
 
     @Test
-    public void deleteEmptyDirsUp_stops_at_non_empty_ancestor() throws Exception {
-        when(itemStore.listDirectory("a/b")).thenReturn(Collections.emptyList());
-        when(itemStore.directoryIsEmpty("a/b")).thenReturn(true);
-        // "a" has "a/c" — not empty
-        when(itemStore.listDirectory("a")).thenReturn(List.of(Item.builder().path("a/c").type(Item.Type.Directory).build()));
-        when(itemStore.directoryIsEmpty("a")).thenReturn(false);
+    public void deleteEmptyDirsUp_wraps_IOException_in_OcflIOException() throws Exception {
+        doThrow(new IOException("disk error")).when(itemStore).deleteEmptyDirsUp("a/b");
 
-        storage.deleteEmptyDirsUp("a/b");
-
-        verify(itemStore).deleteDirectory("a/b");
-        verify(itemStore, never()).deleteDirectory("a");
-    }
-
-    @Test
-    public void deleteEmptyDirsUp_skips_non_existent_starting_path() throws Exception {
-        when(itemStore.listDirectory("a/b")).thenThrow(new NoSuchFileException("a/b"));
-
-        storage.deleteEmptyDirsUp("a/b");
-
-        verify(itemStore, never()).deleteDirectory("a/b");
+        assertThatThrownBy(() -> storage.deleteEmptyDirsUp("a/b")).isInstanceOf(OcflIOException.class);
     }
 
     // --- directoryIsEmpty ---

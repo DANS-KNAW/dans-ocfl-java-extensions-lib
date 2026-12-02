@@ -49,7 +49,7 @@ public class LayeredStorage implements Storage {
     private final ItemStore itemStore;
 
     @Override
-    public List<Listing> listDirectory(String directoryPath)  {
+    public List<Listing> listDirectory(String directoryPath) {
         try {
             return itemStore
                 .listDirectory(directoryPath)
@@ -258,24 +258,17 @@ public class LayeredStorage implements Storage {
         }
     }
 
+    /**
+     * Delegates to {@link ItemStore#deleteEmptyDirsUp(String)}, because whether a directory is empty must be decided per layer: after a purge, a
+     * directory can be empty in one layer while another layer still has content in it.
+     */
     @Override
     public void deleteEmptyDirsUp(String path) {
-        var current = path;
-        while (!current.isEmpty()) {
-            if (!directoryExists(current)) {
-                break;
-            }
-            if (directoryIsEmpty(current)) {
-                deleteDirectory(current);
-            }
-            else {
-                break;
-            }
-            int lastSlash = current.lastIndexOf('/');
-            if (lastSlash < 0) {
-                break;
-            }
-            current = current.substring(0, lastSlash);
+        try {
+            itemStore.deleteEmptyDirsUp(path);
+        }
+        catch (IOException e) {
+            throw OcflIOException.from(e);
         }
     }
 
